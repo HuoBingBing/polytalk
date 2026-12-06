@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PolyTalk 企业沟通</title><style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#183653;background:#f4f8fc}
+*{box-sizing:border-box}body{margin:0}.layout{max-width:1100px;margin:auto;padding:20px}h1{font-size:22px;margin:0 0 8px}
+p,small{color:#65768a}.panel{background:#fff;border:1px solid #dbe6f1;border-radius:13px;padding:18px;margin:12px 0}
+.grid{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px}
+label{font-size:13px;font-weight:600;display:block;margin-top:10px}input,select,textarea{width:100%;padding:10px;margin-top:5px;border:1px solid #b8c9da;border-radius:8px;font:inherit}
+textarea{min-height:75px}button{padding:10px 14px;border-radius:8px;border:1px solid #bbcede;background:white;color:#245a94;cursor:pointer;font:inherit;font-weight:600}
+.primary{background:#2666b8;color:white;border-color:#2666b8}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#messages{height:410px;overflow:auto;border:1px solid #e1eaf4;border-radius:10px;padding:10px;background:#fbfdff}
+.bubble{margin:8px 0;padding:12px;background:#e8f1fc;border-radius:10px;max-width:90%}.mine{background:#e2f5ec;margin-left:auto}
+.bubble p{color:#223c5c;margin:8px 0 2px}.muted{font-size:12px;color:#73849a}
+#contacts button{width:100%;text-align:left;margin:4px 0}.hidden{display:none!important}#notice{color:#27578d;white-space:pre-wrap;min-height:24px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}#messages{height:290px}}
+</style></head><body><div class="layout"><h1>PolyTalk · 企业双语交流</h1><p>一对一消息工作台（中文 ⇄ 埃及阿拉伯语）。音频 PTT 与语音播报正在接入现有 PolyTalk 引擎。</p>
+<section class="panel" id="loginPanel"><h2>员工登录</h2><form id="login"><label>企业代号<input id="tenant" required value="egypt-factory"></label><label>用户名<input id="username" required></label><label>密码<input id="password" type="password" required autocomplete="current-password"></label><div class="actions"><button type="submit" class="primary">登录</button></div></form></section>
+<div id="workspace" class="hidden"><div class="panel"><span id="identity"></span><button id="logout" style="float:right">退出登录</button></div>
+<div class="grid"><aside class="panel"><h3>企业联系人</h3><div id="contacts"></div><button id="reload">刷新联系人</button><hr><p>录音、翻译及企业术语操作均保留独立权限与审核流程。</p><a href="/">打开 PolyTalk 实时语音引擎</a></aside>
+<section class="panel"><h3 id="chatTitle">请选择联系人</h3><div id="messages" aria-live="polite"></div>
+<form id="send"><div class="grid" style="grid-template-columns:1fr 1fr"><label>发言语言<select id="source"><option value="zh-CN">中文</option><option value="ar-EG">埃及阿拉伯语</option></select></label><label>收听语言<select id="target"><option value="ar-EG">埃及阿拉伯语</option><option value="zh-CN">中文</option></select></label></div>
+<label>文字消息（用于验证可靠送达及翻译链路）<textarea id="text" required maxlength="5000" placeholder="输入需要翻译的生产指令"></textarea></label><div class="actions"><button class="primary" type="submit">翻译并发送</button><button id="refresh" type="button">刷新消息</button></div></form></section></div></div>
+<p id="notice" role="status"></p></div><script>
+"use strict";let session="",me=null,conversation="",peer=null;const $=id=>document.getElementById(id);
+function notify(text){$("notice").textContent=text}
+async function api(path,opts={}){const r=await fetch("/api/factory"+path,{...opts,headers:{"Authorization":"Bearer "+session,...(opts.body?{"Content-Type":"application/json"}:{}),...opts.headers}});let d;try{d=await r.json()}catch{d={}}if(!r.ok)throw Error(d.detail||"请求失败："+r.status);return d}
+$("login").onsubmit=async e=>{e.preventDefault();try{const d=await api("/auth/login",{method:"POST",body:JSON.stringify({tenant:$("tenant").value,username:$("username").value,password:$("password").value})});session=d.access_token;me=d.employee;$("password").value="";$("identity").textContent=me.display_name+" · "+me.role;$("loginPanel").classList.add("hidden");$("workspace").classList.remove("hidden");await contacts();notify("登录成功")}catch(err){notify(err.message)}};
+$("logout").onclick=()=>{session="";me=null;conversation="";peer=null;$("workspace").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("messages").replaceChildren();notify("已退出")};
+async function contacts(){try{const d=await api("/employees");$("contacts").replaceChildren();for(const user of d.employees){if(user.id===me.id)continue;const b=document.createElement("button");b.textContent=user.display_name+" · "+user.department;b.onclick=()=>select(user);$("contacts").append(b)}}catch(e){notify(e.message)}}
+async function select(user){try{const d=await api("/conversations",{method:"POST",body:JSON.stringify({recipient_id:user.id})});conversation=d.conversation_id;peer=user;$("chatTitle").textContent=user.display_name+" · 双语交流";$("source").value=me.preferred_language==="ar-EG"?"ar-EG":"zh-CN";$("target").value=$("source").value==="zh-CN"?"ar-EG":"zh-CN";await refresh()}catch(e){notify(e.message)}}
+function text(node,value){const element=document.createElement("p");element.textContent=value;node.append(element)}
+async function refresh(){if(!conversation)return;try{const d=await api("/conversations/"+conversation+"/messages");$("messages").replaceChildren();for(const m of d.messages){const box=document.createElement("div");box.className="bubble"+(m.sender===me.id?" mine":"");text(box,m.source_text);text(box,m.translated_text||"尚未翻译");const meta=document.createElement("small");meta.textContent=m.source_language+" → "+m.target_language+" · "+m.status+" · #"+m.sequence_no;box.append(meta);if(m.receiver===me.id&&m.status!=="delivered"){await api("/messages/"+m.id+"/ack",{method:"POST"})}if(m.translated_audio){const player=document.createElement("audio");player.controls=true;player.src=m.translated_audio;box.append(player)}$("messages").append(box)}$("messages").scrollTop=$("messages").scrollHeight}catch(e){notify(e.message)}}
+$("send").onsubmit=async e=>{e.preventDefault();if(!conversation){notify("请选择联系人");return}const content=$("text").value.trim();if(!content)return;const id=crypto.randomUUID();try{notify("翻译处理中…");await api("/conversations/"+conversation+"/messages",{method:"POST",body:JSON.stringify({message_id:id,source_language:$("source").value,target_language:$("target").value,source_text:content})});$("text").value="";await refresh();notify("消息已生成；对方确认后状态变为已送达")}catch(err){notify(err.message);await refresh()}};
+$("refresh").onclick=refresh;$("reload").onclick=contacts;$("source").onchange=()=>{$("target").value=$("source").value==="zh-CN"?"ar-EG":"zh-CN"};
+</script></body></html>
