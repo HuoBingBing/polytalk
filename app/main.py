@@ -19,6 +19,7 @@ from .config import get_config
 from .routers import api_router, web_router
 from .routers.api import close_visual_context_service
 from .routers.model_admin import router as model_admin_router
+from .routers.factory import router as factory_router
 from .utils.logger import get_logger
 from .version import __version__
 
@@ -56,6 +57,7 @@ def create_app() -> FastAPI:
     app.include_router(web_router)
     app.include_router(api_router)
     app.include_router(model_admin_router)
+    app.include_router(factory_router)
 
     static_dir = Path(__file__).parent / "static"
     if static_dir.exists():
