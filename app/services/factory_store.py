@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Factory communication: persistent tenant-scoped users, conversations, messages and review."""
 import base64
+import binascii
 import hashlib
 import hmac
 import json
@@ -109,7 +110,7 @@ def verify_session(token):
             row = db.execute("SELECT * FROM employees WHERE id=? AND tenant=? AND enabled=1",
                              (payload["id"],payload["tenant"])).fetchone()
         return dict(row) if row else None
-    except (ValueError, TypeError, KeyError, UnicodeError):
+    except (ValueError, TypeError, KeyError, UnicodeError, binascii.Error):
         return None
 
 
@@ -169,6 +170,9 @@ def create_message(user,conversation_id,message_id,source_language,target_langua
         if prev:
             if prev["sender"]!=user["id"] or prev["conversation_id"]!=conversation_id:
                 raise PermissionError("Message ID is already in use")
+            if (prev["source_language"]!=source_language or prev["target_language"]!=target_language
+                    or prev["source_text"]!=source_text):
+                raise ValueError("Message ID already assigned to different content")
             return dict(prev)
         receiver=c["member2"] if c["member1"]==user["id"] else c["member1"]
         seq=db.execute("SELECT COALESCE(MAX(sequence_no),0)+1 AS n FROM messages WHERE conversation_id=?",
