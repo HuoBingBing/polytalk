@@ -12,6 +12,9 @@ if [[ ! -f config/config.yaml ]]; then cp config/config.yaml.example config/conf
 if ! grep -q '^FACTORY_ADMIN_TOKEN=.' .env; then
   printf '\nFACTORY_ADMIN_TOKEN=%s\n' "$(python3 -c 'import secrets;print(secrets.token_urlsafe(40))')" >> .env
 fi
+if ! grep -q '^FACTORY_SESSION_SECRET=.' .env; then
+  printf 'FACTORY_SESSION_SECRET=%s\n' "$(python3 -c 'import secrets;print(secrets.token_urlsafe(48))')" >> .env
+fi
 if ! grep -q '^MODEL_SECRET_KEY=.' .env; then
   printf 'MODEL_SECRET_KEY=%s\n' "$(python3 -c 'import os,base64;print(base64.urlsafe_b64encode(os.urandom(32)).decode())')" >> .env
 fi
