@@ -138,9 +138,19 @@ async def send_text(conversation_id:str,body:MessageCreate,user=Depends(current_
     from ..config import get_config
     if get_config().translation.get("mock_mode", True) and not active_config():
         raise HTTPException(503,"Real translation model not configured; mock mode disabled for employee delivery")
+    # Only approved terms can influence translation; unreviewed employee feedback is excluded.
+    with store.connect() as db:
+        approved = db.execute("""SELECT source_term, translation, version FROM terminology
+            WHERE tenant=? AND target_language=? AND status='published'
+            ORDER BY source_term LIMIT 300""", (user["tenant"],body.target_language)).fetchall()
+    relevant = [entry for entry in approved if entry["source_term"] in body.source_text]
+    glossary = "; ".join(entry["source_term"]+" = "+entry["translation"] for entry in relevant[:8])
+    hint = "Approved garment terminology: "+glossary[:180] if glossary else None
+    terminology_version = str(max((entry["version"] for entry in relevant),default=0))
     translation=TranslationService()
     try:
-        result=await translation.translate(body.source_text,body.source_language,body.target_language)
+        result=await translation.translate(body.source_text,body.source_language,body.target_language,
+                                           custom_instruction=hint)
     finally:
         await translation.close()
     if not result.success:
@@ -167,7 +177,7 @@ async def send_text(conversation_id:str,body:MessageCreate,user=Depends(current_
         db.execute("""UPDATE messages SET translated_text=?,translated_audio=?,status='translated',
           model_version=?,terminology_version=? WHERE id=? AND tenant=?""",
           (result.text, audio_name, active_config()["model"] if active_config() else "environment",
-           "pending",body.message_id,user["tenant"]))
+           terminology_version,body.message_id,user["tenant"]))
         row = dict(db.execute("SELECT * FROM messages WHERE id=?",(body.message_id,)).fetchone())
         if row["translated_audio"]:
             row["translated_audio"] = "/api/factory/messages/" + row["id"] + "/audio"
