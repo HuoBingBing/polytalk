@@ -23,6 +23,9 @@ logger = get_logger(__name__)
 
 LANGUAGE_DISPLAY_NAMES = {
     "ar": "Arabic",
+    "ar_EG": "Egyptian Arabic (Egyptian spoken dialect)",
+    "zh_CN": "Simplified Chinese",
+    "bn_BD": "Bengali (Bangladesh)",
     "bn": "Bengali",
     "de": "German",
     "en": "English",
