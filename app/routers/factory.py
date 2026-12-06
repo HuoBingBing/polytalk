@@ -2,11 +2,13 @@
 """Authenticated enterprise employee, conversation and terminology APIs."""
 import hmac
 import os
+from pathlib import Path
 import sqlite3
 import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from ..services import factory_store as store
 
@@ -145,12 +147,46 @@ async def send_text(conversation_id:str,body:MessageCreate,user=Depends(current_
         with store.connect() as db:
             db.execute("UPDATE messages SET status='failed' WHERE id=?",(body.message_id,))
         raise HTTPException(502,"Translation failed; message retained for recovery")
+    # Avoid mock silence, and keep enterprise TTS outside PolyTalk's public media mount.
+    audio_name = ""
+    from ..services.tts_service import TTSService
+    from ..config import get_config as config
+    if config().tts.get("mock_mode", True) is False:
+        from uuid import UUID
+        audio_name = str(UUID(body.message_id)) + ".wav"
+        private_audio = store.DB_PATH.parent / "factory_audio"
+        private_audio.mkdir(parents=True, exist_ok=True)
+        tts = TTSService()
+        try:
+            voice = await tts.synthesize(result.text,body.target_language,private_audio/audio_name)
+            if not voice.success:
+                audio_name = ""
+        finally:
+            await tts.close()
     with store.connect() as db:
-        db.execute("""UPDATE messages SET translated_text=?,status='translated',
+        db.execute("""UPDATE messages SET translated_text=?,translated_audio=?,status='translated',
           model_version=?,terminology_version=? WHERE id=? AND tenant=?""",
-          (result.text,active_config()["model"] if active_config() else "environment",
+          (result.text, audio_name, active_config()["model"] if active_config() else "environment",
            "pending",body.message_id,user["tenant"]))
-        return dict(db.execute("SELECT * FROM messages WHERE id=?",(body.message_id,)).fetchone())
+        row = dict(db.execute("SELECT * FROM messages WHERE id=?",(body.message_id,)).fetchone())
+        if row["translated_audio"]:
+            row["translated_audio"] = "/api/factory/messages/" + row["id"] + "/audio"
+        return row
+
+
+@router.get("/messages/{message_id}/audio")
+def download_audio(message_id: str,user=Depends(current_user)):
+    with store.connect() as db:
+        row=db.execute("SELECT * FROM messages WHERE id=? AND tenant=?",(message_id,user["tenant"])).fetchone()
+    if not row or user["id"] not in {row["sender"],row["receiver"]}:
+        raise HTTPException(403,"Audio not accessible")
+    if not row["translated_audio"]:
+        raise HTTPException(404,"No translated audio")
+    audio_name=Path(row["translated_audio"]).name
+    path=store.DB_PATH.parent / "factory_audio" / audio_name
+    if not path.is_file():
+        raise HTTPException(404,"Audio is missing")
+    return FileResponse(str(path),media_type="audio/wav")
 
 
 @router.get("/conversations/{conversation_id}/messages")
@@ -160,7 +196,13 @@ def history(conversation_id:str,limit:int=50,user=Depends(current_user)):
         except PermissionError as exc:raise HTTPException(403,str(exc)) from exc
         rows=db.execute("""SELECT * FROM messages WHERE tenant=? AND conversation_id=?
           ORDER BY sequence_no DESC LIMIT ?""",(user["tenant"],conversation_id,max(1,min(limit,200)))).fetchall()
-    return {"messages":[dict(r) for r in reversed(rows)]}
+    messages = []
+    for entry in reversed(rows):
+        item = dict(entry)
+        if item["translated_audio"]:
+            item["translated_audio"] = "/api/factory/messages/" + item["id"] + "/audio"
+        messages.append(item)
+    return {"messages":messages}
 
 
 @router.post("/messages/{message_id}/ack")
