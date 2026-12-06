@@ -38,3 +38,19 @@ docker compose restart
 ## Offline acceptance
 
 Perform first-time downloads while online and check image availability with `docker images`. Save all container images and model weights to offline media if a new host must be provisioned without Internet. Verify no provider points outside the factory LAN, no remote model fetch occurs at startup, and login + bidirectional audio, translation, playback and recordings survive a total WAN disconnect **and a restart**. The repository alone does not establish that offline voice/model bundles are complete.
+
+## Bootstrap factory employees (administrator only)
+
+After running `deploy/one-click.sh`, copy `FACTORY_ADMIN_TOKEN` locally from the server's `.env` file. Never paste the token into chat or commit it to Git.
+
+```bash
+# On the server (replace EXAMPLE values; use the generated token from .env)
+curl -X POST http://127.0.0.1:9000/api/factory/bootstrap/employees \
+  -H "Authorization: Bearer YOUR_GENERATED_FACTORY_ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"tenant":"egypt-factory","username":"factory-manager","display_name":"Factory Manager","password":"REPLACE_WITH_STRONG_PASSWORD","role":"manager","preferred_language":"zh-CN"}'
+```
+
+Employees open `/static/factory-chat.html`, enter tenant, username and password. Admins configure MT at `/static/model-admin.html`. Bootstrap provisioning requires the administrator bearer token. Model administration is limited to MT for now.
+
+**Network:** Compose binds to `127.0.0.1:9000` by default to avoid exposing employee login and administrator token over plaintext. Configure an authenticated TLS reverse proxy before granting factory-LAN access. The insecure direct binding can be changed using `FACTORY_BIND_ADDRESS` for local isolated experiments only.
