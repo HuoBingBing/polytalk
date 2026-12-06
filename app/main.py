@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import get_config
 from .routers import api_router, web_router
 from .routers.api import close_visual_context_service
+from .routers.model_admin import router as model_admin_router
 from .utils.logger import get_logger
 from .version import __version__
 
@@ -54,6 +55,7 @@ def create_app() -> FastAPI:
 
     app.include_router(web_router)
     app.include_router(api_router)
+    app.include_router(model_admin_router)
 
     static_dir = Path(__file__).parent / "static"
     if static_dir.exists():
