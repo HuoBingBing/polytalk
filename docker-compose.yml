@@ -96,7 +96,7 @@ services:
       dockerfile: Dockerfile
     container_name: polytalk
     ports:
-      - "9000:8000"
+      - "${FACTORY_BIND_ADDRESS:-127.0.0.1}:9000:8000"
     environment:
       # STT service (local faster-whisper)
       - WHISPER_BASE_URL=${WHISPER_BASE_URL:-http://stt:8000}
@@ -142,6 +142,12 @@ services:
       - TRANSLATION_FLUSH_SECONDS=${TRANSLATION_FLUSH_SECONDS:-2.0}
       - TRANSLATION_FLUSH_MIN_CHARS=${TRANSLATION_FLUSH_MIN_CHARS:-40}
       - CUSTOM_INSTRUCTION_MAX_CHARS=${CUSTOM_INSTRUCTION_MAX_CHARS:-250}
+      # Backend-only model management secrets. Never put these in frontend JavaScript.
+      - FACTORY_ADMIN_TOKEN=${FACTORY_ADMIN_TOKEN:-}
+      - FACTORY_SESSION_SECRET=${FACTORY_SESSION_SECRET:-}
+      - FACTORY_DB=/app/data/factory.sqlite
+      - MODEL_SECRET_KEY=${MODEL_SECRET_KEY:-}
+      - MODEL_REGISTRY_DB=/app/data/model_registry.sqlite
     volumes:
       # Mount app source for development (remove for production)
       - ./app:/app/app:ro
@@ -149,6 +155,7 @@ services:
       - ./config:/app/config:ro
       # Persist generated media files
       - ./media/output:/app/media/output
+      - model_registry_data:/app/data
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -160,6 +167,7 @@ services:
       - polytalk-network
 
 volumes:
+  model_registry_data:
   stt_data:
   supertonic_data:
 

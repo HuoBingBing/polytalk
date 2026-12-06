@@ -22,3 +22,4 @@ python-dotenv>=1.0.0
 
 # Type checking (optional but recommended)
 pydantic>=2.5.0
+cryptography>=42.0.0

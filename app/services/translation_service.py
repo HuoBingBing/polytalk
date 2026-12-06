@@ -13,6 +13,7 @@ import httpx
 
 from .base import BaseTranslationService, TranslationResult
 from ..config import get_config
+from . import model_registry
 from ..utils.config import get_custom_instruction_max_chars, parse_bool_config
 from ..utils.logger import get_logger
 from ..utils.sanitize import normalize_instruction
@@ -22,6 +23,9 @@ logger = get_logger(__name__)
 
 LANGUAGE_DISPLAY_NAMES = {
     "ar": "Arabic",
+    "ar_EG": "Egyptian Arabic (Egyptian spoken dialect)",
+    "zh_CN": "Simplified Chinese",
+    "bn_BD": "Bengali (Bangladesh)",
     "bn": "Bengali",
     "de": "German",
     "en": "English",
@@ -177,7 +181,7 @@ class TranslationService(BaseTranslationService):
                 error="Translation service is disabled",
             )
 
-        if self.mock_mode:
+        if self.mock_mode and not model_registry.active_config():
             logger.info("Using mock translation")
             return self._mock_translate(text, source_language, target_language)
 
@@ -383,6 +387,9 @@ class TranslationService(BaseTranslationService):
         self, source_language: str, target_language: str
     ) -> dict[str, Any]:
         """Resolve translation provider by priority-based language routing."""
+        managed = model_registry.active_config()
+        if managed:
+            return {**self._legacy_provider_config(), **managed}
         matching_rules = []
         for index, rule in enumerate(self.routing):
             if not isinstance(rule, dict):
