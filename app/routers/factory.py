@@ -163,10 +163,11 @@ async def send_text(conversation_id:str,body:MessageCreate,user=Depends(current_
     from ..config import get_config as config
     if config().tts.get("mock_mode", True) is False:
         from uuid import UUID
-        audio_name = str(UUID(body.message_id)) + ".wav"
+        tts = TTSService()
+        format_ext = ".wav" if tts._get_provider_for_language(body.target_language) in {"piper", "supertonic"} else ".mp3"
+        audio_name = str(UUID(body.message_id)) + format_ext
         private_audio = store.DB_PATH.parent / "factory_audio"
         private_audio.mkdir(parents=True, exist_ok=True)
-        tts = TTSService()
         try:
             voice = await tts.synthesize(result.text,body.target_language,private_audio/audio_name)
             if not voice.success:
@@ -196,7 +197,7 @@ def download_audio(message_id: str,user=Depends(current_user)):
     path=store.DB_PATH.parent / "factory_audio" / audio_name
     if not path.is_file():
         raise HTTPException(404,"Audio is missing")
-    return FileResponse(str(path),media_type="audio/wav")
+    return FileResponse(str(path),media_type="audio/mpeg" if path.suffix==".mp3" else "audio/wav")
 
 
 @router.get("/conversations/{conversation_id}/messages")
