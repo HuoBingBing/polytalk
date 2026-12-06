@@ -144,6 +144,8 @@ services:
       - CUSTOM_INSTRUCTION_MAX_CHARS=${CUSTOM_INSTRUCTION_MAX_CHARS:-250}
       # Backend-only model management secrets. Never put these in frontend JavaScript.
       - FACTORY_ADMIN_TOKEN=${FACTORY_ADMIN_TOKEN:-}
+      - FACTORY_SESSION_SECRET=${FACTORY_SESSION_SECRET:-}
+      - FACTORY_DB=/app/data/factory.sqlite
       - MODEL_SECRET_KEY=${MODEL_SECRET_KEY:-}
       - MODEL_REGISTRY_DB=/app/data/model_registry.sqlite
     volumes:
