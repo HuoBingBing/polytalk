@@ -96,7 +96,7 @@ services:
       dockerfile: Dockerfile
     container_name: polytalk
     ports:
-      - "9000:8000"
+      - "${FACTORY_BIND_ADDRESS:-127.0.0.1}:9000:8000"
     environment:
       # STT service (local faster-whisper)
       - WHISPER_BASE_URL=${WHISPER_BASE_URL:-http://stt:8000}
